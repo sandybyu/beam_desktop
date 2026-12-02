@@ -1,0 +1,19 @@
+{
+  "format_version": 1,
+  "support": "simple",
+  "span": 20.0,
+  "material": "steel",
+  "section": {
+    "type": "catalog",
+    "name": "W12x26"
+  },
+  "deflection_limit": 360,
+  "loads": [
+    {
+      "type": "uniform",
+      "magnitude": 1.0,
+      "start": 0.0,
+      "end": 20.0
+    }
+  ]
+}
