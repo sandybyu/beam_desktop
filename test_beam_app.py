@@ -1,8 +1,11 @@
 import csv
 import io
 import json
+import os
+import tempfile
 import unittest
 
+from calculation_sheet import write_calculation_sheet
 from beam_app import (
     BeamAnalyzer,
     BeamDesignerApp,
@@ -222,6 +225,32 @@ class CsvExportTest(unittest.TestCase):
         ).analyze()
         x_values = {row[0] for row in analysis_csv_rows(result)}
         self.assertTrue({0.4, 1.13, 5.7}.issubset(x_values))
+
+
+class CalculationSheetTest(unittest.TestCase):
+    def test_pdf_calculation_sheet_is_created_with_beam_results(self):
+        load = {"id": 1, "type": "uniform", "magnitude": 1.0, "start": 0.0, "end": 20.0}
+        section = STEEL["sections"][2]
+        result = BeamAnalyzer(20.0, "simple", [load], section, STEEL["E"], STEEL["Fb"]).analyze()
+        state = {
+            "support": "simple",
+            "support_label": "Simply supported",
+            "span": 20.0,
+            "material": STEEL["label"],
+            "section": section,
+            "E": STEEL["E"],
+            "Fb": STEEL["Fb"],
+            "deflection_limit": 360,
+            "loads": [load],
+        }
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "calculation-sheet.pdf")
+            write_calculation_sheet(path, state, result)
+            with open(path, "rb") as pdf_file:
+                contents = pdf_file.read()
+            self.assertTrue(contents.startswith(b"%PDF-"))
+            self.assertGreater(len(contents), 1000)
 
 
 if __name__ == "__main__":

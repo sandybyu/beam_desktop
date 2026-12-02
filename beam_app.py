@@ -4,6 +4,9 @@ import math
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
+from reportlab.platypus.doctemplate import LayoutError
+
+from calculation_sheet import write_calculation_sheet
 
 
 STEEL = {
@@ -459,6 +462,38 @@ class BeamDesignerApp(tk.Tk):
         except OSError as error:
             messagebox.showerror("Export failed", f"Could not export the analysis:\n{error}", parent=self)
 
+    def export_calculation_sheet(self):
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title="Save calculation sheet",
+            defaultextension=".pdf",
+            filetypes=[("PDF files", "*.pdf"), ("All files", "*.*")],
+        )
+        if not path:
+            return
+
+        state = {
+            "support": self.support,
+            "support_label": (
+                "Simply supported" if self.support == "simple" else "Cantilever (fixed at left)"
+            ),
+            "span": self.span,
+            "material": self.current_material()["label"],
+            "section": self.current_section(),
+            "E": self.current_e(),
+            "Fb": self.current_fb(),
+            "deflection_limit": self.deflection_limit,
+            "loads": self.loads,
+        }
+        try:
+            write_calculation_sheet(path, state, self.current_result)
+        except (OSError, ValueError, LayoutError) as error:
+            messagebox.showerror(
+                "Calculation sheet failed",
+                f"Could not create the calculation sheet:\n{error}",
+                parent=self,
+            )
+
     def open_design(self):
         path = filedialog.askopenfilename(
             parent=self,
@@ -579,6 +614,9 @@ class BeamDesignerApp(tk.Tk):
         beam_header = self._card_header(beam_card, "Beam and reactions")
         ttk.Button(beam_header, text="Export CSV", command=self.export_csv).pack(
             side="right", padx=12
+        )
+        ttk.Button(beam_header, text="Calculation sheet", command=self.export_calculation_sheet).pack(
+            side="right", padx=8
         )
         self.beam_span_label = tk.Label(beam_card, text="20 FT SPAN", bg="white", fg="#82909d",
                                         font=("Segoe UI", 8, "bold"))

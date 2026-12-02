@@ -55,6 +55,12 @@ AISC 360 or NDS design calculations and do not implement ASD or LRFD.
 - Include stations every 0.25 ft and exact point-load positions and uniform
   load boundaries.
 
+## Calculation sheet
+- A Calculation sheet button exports a PDF containing the beam drawing,
+  shear, moment, and deflection diagrams, and bending and deflection checks.
+- List support, span, material, section properties, deflection limit, and all
+  applied loads at the top of the PDF.
+
 ## Design files
 - A File menu provides Open and Save actions for JSON design files.
 - Save and reload support type, span, material and selected section (including
