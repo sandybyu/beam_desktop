@@ -1,5 +1,6 @@
 import math
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk
 
 
@@ -202,6 +203,8 @@ class BeamAnalyzer:
             "moment_plot": [{"x": x, "value": moment_at(x)} for x in plot_xs],
             "deflection_plot": [{"x": x, "value": interpolate(x)} for x in plot_xs],
             "max_shear": greatest(shear_candidates),
+            "min_shear": min(shear_candidates, key=lambda item: item["value"],
+                             default={"x": 0.0, "value": 0.0}),
             "max_moment": greatest(moment_candidates),
             "max_deflection": greatest(deflection_candidates),
             "no_loads": total_load == 0.0,
@@ -277,7 +280,22 @@ class BeamDesignerApp(tk.Tk):
         tk.Label(top, text="Educational screening tool", bg="#e9f3fb", fg="#1768ac",
                  font=("Segoe UI", 9, "bold"), padx=10, pady=4).pack(side="right", padx=24)
 
-        shell = tk.Frame(self, bg="#f3f6f9")
+        viewport = tk.Frame(self, bg="#f3f6f9")
+        viewport.pack(fill="both", expand=True)
+        self.page_canvas = tk.Canvas(viewport, bg="#f3f6f9", highlightthickness=0)
+        scrollbar = ttk.Scrollbar(viewport, orient="vertical", command=self.page_canvas.yview)
+        self.page_canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        self.page_canvas.pack(side="left", fill="both", expand=True)
+        self.page_frame = tk.Frame(self.page_canvas, bg="#f3f6f9")
+        self.page_window = self.page_canvas.create_window(
+            (0, 0), window=self.page_frame, anchor="nw"
+        )
+        self.page_frame.bind("<Configure>", self.update_scroll_region)
+        self.page_canvas.bind("<Configure>", self.resize_scroll_frame)
+        self.page_canvas.bind_all("<MouseWheel>", self.scroll_page)
+
+        shell = tk.Frame(self.page_frame, bg="#f3f6f9")
         shell.pack(fill="both", expand=True, padx=18, pady=14)
         heading = tk.Frame(shell, bg="#f3f6f9")
         heading.pack(fill="x", pady=(0, 10))
@@ -351,6 +369,16 @@ class BeamDesignerApp(tk.Tk):
         for canvas in (self.shear_canvas, self.moment_canvas, self.deflection_canvas):
             canvas.bind("<Motion>", self.show_hover)
             canvas.bind("<Leave>", self.hide_hover)
+
+    def update_scroll_region(self, event=None):
+        self.page_canvas.configure(scrollregion=self.page_canvas.bbox("all"))
+
+    def resize_scroll_frame(self, event):
+        self.page_canvas.itemconfigure(self.page_window, width=event.width)
+
+    def scroll_page(self, event):
+        if event.delta:
+            self.page_canvas.yview_scroll(int(-event.delta / 120), "units")
 
     def _card(self, parent):
         card = tk.Frame(parent, bg="white", highlightbackground="#e4eaf0",
@@ -808,20 +836,44 @@ class BeamDesignerApp(tk.Tk):
         else:
             peak = result["max_deflection"]
             unit = "in"
-        px = scale_x(peak["x"])
-        py = scale_y(peak["value"])
-        canvas.create_oval(px - 3, py - 3, px + 3, py + 3, fill="#1768ac")
-        canvas.create_text(clamp(px + 8, left + 4, right - 120),
-                           clamp(py - 7, top + 10, bottom - 2),
-                           text=f"{number_text(abs(peak['value']) if kind == 'deflection' else peak['value'], 3 if kind == 'deflection' else 2)} {unit}",
-                           fill="#2e526d", font=("Segoe UI", 8, "bold"),
-                           anchor="w")
+        peak_x = scale_x(peak["x"])
+        peak_y = scale_y(peak["value"])
+        canvas.create_oval(peak_x - 3, peak_y - 3, peak_x + 3, peak_y + 3, fill="#1768ac")
+        peak_text = (
+            f"{number_text(abs(peak['value']) if kind == 'deflection' else peak['value'], 3 if kind == 'deflection' else 2)} {unit}"
+        )
+        self.draw_diagram_value(canvas, peak_x, peak_y, peak_text, left, right, top)
+
+        if kind == "shear":
+            minimum = result["min_shear"]
+            minimum_x = scale_x(minimum["x"])
+            minimum_y = scale_y(minimum["value"])
+            canvas.create_oval(minimum_x - 3, minimum_y - 3, minimum_x + 3,
+                               minimum_y + 3, fill="#1768ac")
+            self.draw_diagram_value(
+                canvas, minimum_x, minimum_y,
+                f"{number_text(minimum['value'], 2)} k", left, right, top
+            )
         canvas.create_text(left, 151, text="0 ft", fill="#7a8a98", font=("Segoe UI", 8), anchor="w")
         canvas.create_text((left + right) / 2, 151,
                            text=f"{compact(result['L'] / 2)} ft",
                            fill="#7a8a98", font=("Segoe UI", 8), anchor="center")
         canvas.create_text(right, 151, text=f"{compact(result['L'])} ft",
                            fill="#7a8a98", font=("Segoe UI", 8), anchor="e")
+
+    @staticmethod
+    def draw_diagram_value(canvas, x, y, text, left, right, top):
+        font = ("Segoe UI", 8, "bold")
+        text_width = tkfont.Font(font=font).measure(text) + 8
+        label_x = clamp(x, left + text_width / 2, right - text_width / 2)
+        label_bottom = max(10, y - 6)
+        canvas.create_rectangle(
+            label_x - text_width / 2, label_bottom - 13,
+            label_x + text_width / 2, label_bottom + 1,
+            fill="white", outline=""
+        )
+        canvas.create_text(label_x, label_bottom, text=text, fill="#2e526d",
+                           font=font, anchor="s")
 
     def update_suggestion(self, result, allowable_deflection):
         material = self.current_material()
