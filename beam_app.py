@@ -433,14 +433,15 @@ class BeamDesignerApp(tk.Tk):
             messagebox.showerror("Open failed", f"Could not open the design:\n{error}", parent=self)
             return
 
+        self._restore_design_state(loaded)
+
+    def _restore_design_state(self, loaded):
         self.support = loaded["support"]
         self.span = loaded["span"]
         self.material_key = loaded["material_key"]
         self.section_index = loaded["section_index"]
         self.custom_section = loaded["custom_section"]
         self.deflection_limit = loaded["deflection_limit"]
-        self.loads = loaded["loads"]
-        self.next_load_id = len(self.loads) + 1
 
         self.support_combo.set(
             "Simply supported" if self.support == "simple" else "Cantilever (fixed at left)"
@@ -454,6 +455,9 @@ class BeamDesignerApp(tk.Tk):
         self.limit_combo.set(f"L/{self.deflection_limit}" + (
             " (default)" if self.deflection_limit == 360 else ""
         ))
+
+        self.loads = loaded["loads"]
+        self.next_load_id = len(self.loads) + 1
         self.refresh_all()
 
     def _build_ui(self):

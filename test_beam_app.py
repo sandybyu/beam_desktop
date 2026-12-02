@@ -1,8 +1,9 @@
-import unittest
 import json
+import unittest
 
 from beam_app import (
     BeamAnalyzer,
+    BeamDesignerApp,
     STEEL,
     WOOD,
     create_design_document,
@@ -122,6 +123,65 @@ class DesignFileTest(unittest.TestCase):
         document["span"] = 41.0
         with self.assertRaisesRegex(ValueError, "Span"):
             parse_design_document(document)
+
+    def test_open_restores_span_control_before_saved_loads(self):
+        saved = create_design_document(
+            "simple",
+            20.0,
+            "steel",
+            2,
+            None,
+            360,
+            [{"id": 1, "type": "uniform", "magnitude": 1.0, "start": 0.0, "end": 20.0}],
+        )
+        loaded = parse_design_document(json.loads(json.dumps(saved)))
+        events = []
+
+        class Control:
+            def set(self, value):
+                self.value = value
+
+            def delete(self, start, end):
+                self.value = ""
+
+            def insert(self, index, value):
+                self.value = value
+
+        class SpanControl(Control):
+            def set(self, value):
+                events.append("span_control")
+                self.value = value
+
+        class AppState:
+            def __init__(self):
+                self.span = 10.0
+                self.support_combo = Control()
+                self.span_entry = Control()
+                self.span_scale = SpanControl()
+                self.material_combo = Control()
+                self.limit_combo = Control()
+                self._loads = [
+                    {"id": 1, "type": "uniform", "magnitude": 1.0, "start": 0.0, "end": 10.0}
+                ]
+
+            @property
+            def loads(self):
+                return self._loads
+
+            @loads.setter
+            def loads(self, value):
+                events.append("loads")
+                self._loads = value
+
+            def refresh_all(self):
+                pass
+
+        app_state = AppState()
+        BeamDesignerApp._restore_design_state(app_state, loaded)
+
+        self.assertLess(events.index("span_control"), events.index("loads"))
+        self.assertEqual(app_state.span, 20.0)
+        self.assertEqual(app_state.loads[0]["end"], 20.0)
 
 
 if __name__ == "__main__":
