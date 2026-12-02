@@ -55,8 +55,17 @@ Inputs are on the left and diagrams/checks on the right, with a stacked
 layout on narrow screens.
 
 ## Validation
-20 ft simply supported W12x26 with 1 kip/ft: M = 50.0 kip-ft,
-deflection 0.609 in.
+1. Simply supported, 20 ft, W12x26, uniform load 1 kip/ft: maximum
+   moment 50.0 kip-ft; maximum deflection 0.609 in.
+2. Simply supported, 20 ft, W12x26, point load 10 k at 5 ft: reactions
+   7.5 k (left) and 2.5 k (right); maximum moment 37.5 kip-ft at 5 ft;
+   `fb = 13.47 ksi`; maximum deflection 0.340 in at 8.82 ft.
+3. Cantilever, 10 ft, W12x26, point load 5 k at the free end: reaction
+   5 k and fixed-end moment 50 kip-ft; maximum deflection 0.487 in at
+   the free end (`PL^3/3EI`); L/360 = 0.333 in, so deflection fails.
+4. Simply supported, 12 ft, 2x10 joist, uniform load 0.05 kip/ft:
+   maximum moment 0.90 kip-ft; `fb = 0.505 ksi`; maximum deflection
+   0.147 in; both checks pass.
 
 ## Out of scope
 Self-weight, shear stress, lateral-torsional buckling, load combinations,
