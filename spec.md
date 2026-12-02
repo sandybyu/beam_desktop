@@ -49,6 +49,12 @@ AISC 360 or NDS design calculations and do not implement ASD or LRFD.
 - Hover readout for shear, moment, and deflection along the span
 - Lightest passing section suggestion
 
+## CSV export
+- An Export CSV button writes x, shear, moment, and deflection values along
+  the beam with unit-bearing column headers for Excel.
+- Include stations every 0.25 ft and exact point-load positions and uniform
+  load boundaries.
+
 ## Design files
 - A File menu provides Open and Save actions for JSON design files.
 - Save and reload support type, span, material and selected section (including

@@ -1,5 +1,6 @@
-import math
+import csv
 import json
+import math
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
@@ -191,6 +192,31 @@ def parse_design_document(document):
         "deflection_limit": int(deflection_limit),
         "loads": loads,
     }
+
+
+def analysis_csv_rows(result):
+    span = result["L"]
+    sample_count = int(math.ceil(span / 0.25))
+    x_values = [min(index * 0.25, span) for index in range(sample_count + 1)]
+    x_values.extend(load["x"] for load in result["points"])
+    for load in result["uniforms"]:
+        x_values.extend((load["start"], load["end"]))
+
+    return [
+        (
+            round(x, 6),
+            round(result["shear_at"](x), 6),
+            round(result["moment_at"](x), 6),
+            round(result["deflection_at"](x), 6),
+        )
+        for x in unique_sorted(x_values)
+    ]
+
+
+def write_analysis_csv(file_object, result):
+    writer = csv.writer(file_object)
+    writer.writerow(("x (ft)", "V (kips)", "M (kip-ft)", "Deflection (in)"))
+    writer.writerows(analysis_csv_rows(result))
 
 
 class BeamAnalyzer:
@@ -417,6 +443,22 @@ class BeamDesignerApp(tk.Tk):
         except OSError as error:
             messagebox.showerror("Save failed", f"Could not save the design:\n{error}", parent=self)
 
+    def export_csv(self):
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title="Export beam analysis",
+            defaultextension=".csv",
+            filetypes=[("CSV files", "*.csv"), ("All files", "*.*")],
+        )
+        if not path:
+            return
+
+        try:
+            with open(path, "w", newline="", encoding="utf-8-sig") as csv_file:
+                write_analysis_csv(csv_file, self.current_result)
+        except OSError as error:
+            messagebox.showerror("Export failed", f"Could not export the analysis:\n{error}", parent=self)
+
     def open_design(self):
         path = filedialog.askopenfilename(
             parent=self,
@@ -534,7 +576,10 @@ class BeamDesignerApp(tk.Tk):
 
         beam_card = self._card(right)
         beam_card.grid(row=0, column=0, sticky="ew", pady=(0, 10))
-        self._card_header(beam_card, "Beam and reactions")
+        beam_header = self._card_header(beam_card, "Beam and reactions")
+        ttk.Button(beam_header, text="Export CSV", command=self.export_csv).pack(
+            side="right", padx=12
+        )
         self.beam_span_label = tk.Label(beam_card, text="20 FT SPAN", bg="white", fg="#82909d",
                                         font=("Segoe UI", 8, "bold"))
         self.beam_canvas = tk.Canvas(beam_card, width=850, height=164, bg="white",
@@ -599,6 +644,7 @@ class BeamDesignerApp(tk.Tk):
         tk.Frame(header, bg="#edf1f4", height=1).pack(side="bottom", fill="x")
         tk.Label(header, text=title, bg="white", fg="#172b3b",
                  font=("Segoe UI", 10, "bold")).pack(side="left", padx=14)
+        return header
 
     def _build_setup_card(self, parent):
         card = self._card(parent)

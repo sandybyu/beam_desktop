@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import unittest
 
@@ -6,8 +8,10 @@ from beam_app import (
     BeamDesignerApp,
     STEEL,
     WOOD,
+    analysis_csv_rows,
     create_design_document,
     parse_design_document,
+    write_analysis_csv,
 )
 
 
@@ -182,6 +186,42 @@ class DesignFileTest(unittest.TestCase):
         self.assertLess(events.index("span_control"), events.index("loads"))
         self.assertEqual(app_state.span, 20.0)
         self.assertEqual(app_state.loads[0]["end"], 20.0)
+
+
+class CsvExportTest(unittest.TestCase):
+    def test_csv_has_unit_headers_and_regular_beam_stations(self):
+        result = BeamAnalyzer(
+            20.0,
+            "simple",
+            [{"id": 1, "type": "uniform", "magnitude": 1.0, "start": 0.0, "end": 20.0}],
+            STEEL["sections"][2],
+            STEEL["E"],
+            STEEL["Fb"],
+        ).analyze()
+        output = io.StringIO(newline="")
+        write_analysis_csv(output, result)
+        rows = list(csv.reader(io.StringIO(output.getvalue(), newline="")))
+
+        self.assertEqual(rows[0], ["x (ft)", "V (kips)", "M (kip-ft)", "Deflection (in)"])
+        self.assertEqual(len(rows) - 1, 81)
+        self.assertEqual(rows[1], ["0.0", "10.0", "0.0", "0.0"])
+        self.assertEqual(rows[-1][0], "20.0")
+        self.assertTrue(all(len(row) == 4 for row in rows))
+
+    def test_csv_includes_exact_load_positions_and_boundaries(self):
+        result = BeamAnalyzer(
+            6.0,
+            "simple",
+            [
+                {"id": 1, "type": "point", "magnitude": 2.0, "position": 1.13},
+                {"id": 2, "type": "uniform", "magnitude": 0.5, "start": 0.4, "end": 5.7},
+            ],
+            STEEL["sections"][2],
+            STEEL["E"],
+            STEEL["Fb"],
+        ).analyze()
+        x_values = {row[0] for row in analysis_csv_rows(result)}
+        self.assertTrue({0.4, 1.13, 5.7}.issubset(x_values))
 
 
 if __name__ == "__main__":
