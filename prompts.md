@@ -1,0 +1,1 @@
+1. Asked: Update spec.md to describe a Python desktop app using Tkinter. Don't build anything. Changed: Added an implementation section to spec.md specifying Python 3, standard-library Tkinter, a native single-window layout, Tkinter canvas rendering, and separation of calculations from presentation. Worked: Yes.
