@@ -27,6 +27,11 @@ def _number(value, digits=2):
     return f"{value:.{digits}f}"
 
 
+def _diagram_y(value, max_abs, baseline, amplitude, kind):
+    direction = -1 if kind == "deflection" else 1
+    return baseline + direction * value / max_abs * amplitude
+
+
 class AnalysisFigures(Flowable):
     def __init__(self, state, result):
         Flowable.__init__(self)
@@ -147,44 +152,57 @@ class AnalysisFigures(Flowable):
             amplitude = 24
             values = [point["value"] for point in series]
             max_abs = max((abs(value) for value in values), default=0.0) or 1.0
-            direction = 1 if kind == "deflection" else -1
 
             if kind == "shear":
-                maximum = result["max_shear"]["value"]
-                minimum = result["min_shear"]["value"]
-                annotation = f"Max {_number(maximum)} k  Min {_number(minimum)} k"
+                extrema = [
+                    (result["max_shear"], f"Max {_number(result['max_shear']['value'])} k"),
+                    (result["min_shear"], f"Min {_number(result['min_shear']['value'])} k"),
+                ]
             elif kind == "moment":
-                maximum = result["max_moment"]["value"]
-                annotation = f"Max {_number(maximum)} kip-ft"
+                peak = result["max_moment"]
+                extrema = [(peak, f"Max {_number(peak['value'])} kip-ft")]
             else:
-                maximum = abs(result["max_deflection"]["value"])
-                annotation = f"Max {_number(maximum, 3)} in"
+                peak = result["max_deflection"]
+                extrema = [(peak, f"Max {_number(abs(peak['value']), 3)} in")]
 
             canvas.setFillColor(INK)
             canvas.setFont("Helvetica-Bold", 8)
             canvas.drawString(0, chart_top - 10, f"{title} diagram ({units})")
-            canvas.setFillColor(MUTED)
-            canvas.setFont("Helvetica", 7)
-            canvas.drawRightString(plot_right, chart_top - 10, annotation)
 
             canvas.setStrokeColor(GRID)
             canvas.setLineWidth(0.5)
             canvas.line(plot_left, baseline - amplitude, plot_right, baseline - amplitude)
-            canvas.line(plot_left, baseline, plot_right, baseline)
             canvas.line(plot_left, baseline + amplitude, plot_right, baseline + amplitude)
 
             if series:
                 path = canvas.beginPath()
+                fill_path = canvas.beginPath()
+                first_x = plot_left + (plot_right - plot_left) * series[0]["x"] / span
+                fill_path.moveTo(first_x, baseline)
                 for point_index, point in enumerate(series):
                     x = plot_left + (plot_right - plot_left) * point["x"] / span
-                    y = baseline + direction * point["value"] / max_abs * amplitude
+                    y = _diagram_y(point["value"], max_abs, baseline, amplitude, kind)
                     if point_index == 0:
                         path.moveTo(x, y)
                     else:
                         path.lineTo(x, y)
+                    fill_path.lineTo(x, y)
+                last_x = plot_left + (plot_right - plot_left) * series[-1]["x"] / span
+                fill_path.lineTo(last_x, baseline)
+                fill_path.close()
+                canvas.setFillColor(BLUE_FILL)
+                canvas.drawPath(fill_path, stroke=0, fill=1)
+                canvas.setStrokeColor(colors.HexColor("#9aa9b6"))
+                canvas.setLineWidth(0.85)
+                canvas.line(plot_left, baseline, plot_right, baseline)
                 canvas.setStrokeColor(BLUE)
                 canvas.setLineWidth(1.25)
                 canvas.drawPath(path, stroke=1, fill=0)
+
+                for point, label in extrema:
+                    x = plot_left + (plot_right - plot_left) * point["x"] / span
+                    y = _diagram_y(point["value"], max_abs, baseline, amplitude, kind)
+                    self._draw_extremum_label(canvas, x, y, label, plot_left, plot_right)
 
             canvas.setFillColor(MUTED)
             canvas.setFont("Helvetica", 6.5)
@@ -194,6 +212,30 @@ class AnalysisFigures(Flowable):
             canvas.drawRightString(plot_right, baseline - amplitude - 10, f"{_number(span)} ft")
 
         canvas.restoreState()
+
+    @staticmethod
+    def _draw_extremum_label(canvas, x, y, label, plot_left, plot_right):
+        font_size = 6.5
+        text_width = canvas.stringWidth(label, "Helvetica-Bold", font_size)
+        if x <= plot_left + text_width / 2 + 5:
+            anchor_x = x + 5
+            draw_label = canvas.drawString
+            background_left = anchor_x - 2
+        elif x >= plot_right - text_width / 2 - 5:
+            anchor_x = x - 5
+            draw_label = canvas.drawRightString
+            background_left = anchor_x - text_width - 2
+        else:
+            anchor_x = x
+            draw_label = canvas.drawCentredString
+            background_left = anchor_x - text_width / 2 - 2
+
+        baseline = y + 3
+        canvas.setFillColor(colors.white)
+        canvas.rect(background_left, baseline - 1, text_width + 4, 9, stroke=0, fill=1)
+        canvas.setFillColor(INK)
+        canvas.setFont("Helvetica-Bold", font_size)
+        draw_label(anchor_x, baseline, label)
 
 
 def _page_footer(canvas, document):

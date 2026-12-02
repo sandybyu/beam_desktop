@@ -5,7 +5,7 @@ import os
 import tempfile
 import unittest
 
-from calculation_sheet import write_calculation_sheet
+from calculation_sheet import _diagram_y, write_calculation_sheet
 from beam_app import (
     BeamAnalyzer,
     BeamDesignerApp,
@@ -228,6 +228,14 @@ class CsvExportTest(unittest.TestCase):
 
 
 class CalculationSheetTest(unittest.TestCase):
+    def test_pdf_diagram_axes_match_app_orientation(self):
+        baseline = 50.0
+        amplitude = 20.0
+        self.assertGreater(_diagram_y(10.0, 10.0, baseline, amplitude, "shear"), baseline)
+        self.assertLess(_diagram_y(-10.0, 10.0, baseline, amplitude, "shear"), baseline)
+        self.assertGreater(_diagram_y(50.0, 50.0, baseline, amplitude, "moment"), baseline)
+        self.assertLess(_diagram_y(0.6, 0.6, baseline, amplitude, "deflection"), baseline)
+
     def test_pdf_calculation_sheet_is_created_with_beam_results(self):
         load = {"id": 1, "type": "uniform", "magnitude": 1.0, "start": 0.0, "end": 20.0}
         section = STEEL["sections"][2]
