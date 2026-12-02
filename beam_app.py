@@ -1,7 +1,8 @@
 import math
+import json
 import tkinter as tk
 import tkinter.font as tkfont
-from tkinter import ttk
+from tkinter import filedialog, messagebox, ttk
 
 
 STEEL = {
@@ -62,6 +63,134 @@ def compact(value):
     if not math.isfinite(value):
         return "0"
     return str(round(value, 2)).rstrip("0").rstrip(".") if round(value, 2) != 0 else "0"
+
+
+def create_design_document(support, span, material_key, section_index,
+                           custom_section, deflection_limit, loads):
+    if section_index == -1:
+        section = {
+            "type": "custom",
+            "properties": {
+                key: custom_section[key]
+                for key in ("name", "I", "S", "E", "Fb", "weight")
+            },
+        }
+    else:
+        catalog = STEEL if material_key == "steel" else WOOD
+        section = {
+            "type": "catalog",
+            "name": catalog["sections"][section_index]["name"],
+        }
+
+    saved_loads = []
+    for load in loads:
+        fields = ("type", "magnitude", "position") if load["type"] == "point" else (
+            "type", "magnitude", "start", "end"
+        )
+        saved_loads.append({field: load[field] for field in fields})
+
+    return {
+        "format_version": 1,
+        "support": support,
+        "span": span,
+        "material": material_key,
+        "section": section,
+        "deflection_limit": deflection_limit,
+        "loads": saved_loads,
+    }
+
+
+def parse_design_document(document):
+    def require_number(value, name, minimum=None, maximum=None):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name} must be a number.")
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError(f"{name} must be finite.")
+        if minimum is not None and number < minimum:
+            raise ValueError(f"{name} must be at least {minimum}.")
+        if maximum is not None and number > maximum:
+            raise ValueError(f"{name} must be at most {maximum}.")
+        return number
+
+    if not isinstance(document, dict):
+        raise ValueError("The file must contain a JSON object.")
+    format_version = document.get("format_version")
+    if isinstance(format_version, bool) or format_version != 1:
+        raise ValueError("Unsupported design file version.")
+
+    support = document.get("support")
+    if support not in ("simple", "cantilever"):
+        raise ValueError("Support must be 'simple' or 'cantilever'.")
+    span = require_number(document.get("span"), "Span", 4.0, 40.0)
+    material_key = document.get("material")
+    if material_key not in ("steel", "wood"):
+        raise ValueError("Material must be 'steel' or 'wood'.")
+    deflection_limit = document.get("deflection_limit")
+    if isinstance(deflection_limit, bool) or deflection_limit not in (240, 360):
+        raise ValueError("Deflection limit must be 240 or 360.")
+
+    section_data = document.get("section")
+    if not isinstance(section_data, dict):
+        raise ValueError("Section data is missing.")
+    section_index = None
+    custom_section = None
+    if section_data.get("type") == "catalog":
+        name = section_data.get("name")
+        sections = (STEEL if material_key == "steel" else WOOD)["sections"]
+        section_index = next(
+            (index for index, item in enumerate(sections) if item["name"] == name),
+            None,
+        )
+        if section_index is None:
+            raise ValueError(f"Unknown {material_key} section: {name!r}.")
+    elif section_data.get("type") == "custom":
+        properties = section_data.get("properties")
+        if not isinstance(properties, dict):
+            raise ValueError("Custom section properties are missing.")
+        name = properties.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name) > 24:
+            raise ValueError("Custom section name must contain 1 to 24 characters.")
+        custom_section = {"name": name.strip()}
+        for field in ("I", "S", "E", "Fb"):
+            custom_section[field] = require_number(properties.get(field), field, 0.000001)
+        weight = properties.get("weight")
+        custom_section["weight"] = (
+            None if weight is None else require_number(weight, "Weight", 0.0)
+        )
+        section_index = -1
+    else:
+        raise ValueError("Section type must be 'catalog' or 'custom'.")
+
+    load_data = document.get("loads")
+    if not isinstance(load_data, list):
+        raise ValueError("Loads must be a JSON array.")
+    loads = []
+    for index, item in enumerate(load_data, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"Load {index} must be a JSON object.")
+        load_type = item.get("type")
+        if load_type not in ("point", "uniform"):
+            raise ValueError(f"Load {index} type must be 'point' or 'uniform'.")
+        load = {
+            "id": index,
+            "type": load_type,
+            "magnitude": require_number(item.get("magnitude"), f"Load {index} magnitude", 0.0),
+        }
+        position_fields = ("position",) if load_type == "point" else ("start", "end")
+        for field in position_fields:
+            load[field] = require_number(item.get(field), f"Load {index} {field}", 0.0, 40.0)
+        loads.append(load)
+
+    return {
+        "support": support,
+        "span": span,
+        "material_key": material_key,
+        "section_index": section_index,
+        "custom_section": custom_section,
+        "deflection_limit": int(deflection_limit),
+        "loads": loads,
+    }
 
 
 class BeamAnalyzer:
@@ -262,7 +391,81 @@ class BeamDesignerApp(tk.Tk):
     def current_fb(self):
         return self.custom_section["Fb"] if self.section_index == -1 else self.current_material()["Fb"]
 
+    def save_design(self):
+        path = filedialog.asksaveasfilename(
+            parent=self,
+            title="Save beam design",
+            defaultextension=".json",
+            filetypes=[("Beam Designer JSON", "*.json"), ("All files", "*.*")],
+        )
+        if not path:
+            return
+
+        document = create_design_document(
+            self.support,
+            self.span,
+            self.material_key,
+            self.section_index,
+            self.custom_section,
+            self.deflection_limit,
+            self.loads,
+        )
+        try:
+            with open(path, "w", encoding="utf-8") as design_file:
+                json.dump(document, design_file, indent=2)
+                design_file.write("\n")
+        except OSError as error:
+            messagebox.showerror("Save failed", f"Could not save the design:\n{error}", parent=self)
+
+    def open_design(self):
+        path = filedialog.askopenfilename(
+            parent=self,
+            title="Open beam design",
+            filetypes=[("Beam Designer JSON", "*.json"), ("All files", "*.*")],
+        )
+        if not path:
+            return
+
+        try:
+            with open(path, "r", encoding="utf-8") as design_file:
+                loaded = parse_design_document(json.load(design_file))
+        except (OSError, UnicodeError, ValueError) as error:
+            messagebox.showerror("Open failed", f"Could not open the design:\n{error}", parent=self)
+            return
+
+        self.support = loaded["support"]
+        self.span = loaded["span"]
+        self.material_key = loaded["material_key"]
+        self.section_index = loaded["section_index"]
+        self.custom_section = loaded["custom_section"]
+        self.deflection_limit = loaded["deflection_limit"]
+        self.loads = loaded["loads"]
+        self.next_load_id = len(self.loads) + 1
+
+        self.support_combo.set(
+            "Simply supported" if self.support == "simple" else "Cantilever (fixed at left)"
+        )
+        self.span_entry.delete(0, "end")
+        self.span_entry.insert(0, compact(self.span))
+        self.span_scale.set(self.span)
+        self.material_combo.set(
+            "Steel W-shapes" if self.material_key == "steel" else "Douglas Fir-Larch No. 2"
+        )
+        self.limit_combo.set(f"L/{self.deflection_limit}" + (
+            " (default)" if self.deflection_limit == 360 else ""
+        ))
+        self.refresh_all()
+
     def _build_ui(self):
+        menu_bar = tk.Menu(self)
+        file_menu = tk.Menu(menu_bar, tearoff=False)
+        file_menu.add_command(label="Open...", command=self.open_design, accelerator="Ctrl+O")
+        file_menu.add_command(label="Save...", command=self.save_design, accelerator="Ctrl+S")
+        menu_bar.add_cascade(label="File", menu=file_menu)
+        self.configure(menu=menu_bar)
+        self.bind_all("<Control-o>", lambda event: self.open_design())
+        self.bind_all("<Control-s>", lambda event: self.save_design())
+
         top = tk.Frame(self, bg="#ffffff", height=68)
         top.pack(fill="x")
         top.pack_propagate(False)

@@ -49,6 +49,11 @@ AISC 360 or NDS design calculations and do not implement ASD or LRFD.
 - Hover readout for shear, moment, and deflection along the span
 - Lightest passing section suggestion
 
+## Design files
+- A File menu provides Open and Save actions for JSON design files.
+- Save and reload support type, span, material and selected section (including
+  custom section properties), deflection limit, and point/uniform loads.
+
 ## Look and feel
 Clean and professional, with an example beam loaded when it opens.
 Inputs are on the left and diagrams/checks on the right, with a stacked
@@ -69,4 +74,4 @@ layout on narrow screens.
 
 ## Out of scope
 Self-weight, shear stress, lateral-torsional buckling, load combinations,
-continuous beams, and saving designs.
+continuous beams.

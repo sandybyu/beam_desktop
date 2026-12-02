@@ -1,5 +1,13 @@
-from beam_app import BeamAnalyzer, STEEL, WOOD
 import unittest
+import json
+
+from beam_app import (
+    BeamAnalyzer,
+    STEEL,
+    WOOD,
+    create_design_document,
+    parse_design_document,
+)
 
 
 class BeamValidationTest(unittest.TestCase):
@@ -66,6 +74,54 @@ class BeamValidationTest(unittest.TestCase):
         self.assertAlmostEqual(deflection, 0.147, places=2)
         self.assertLess(bending_stress, WOOD["Fb"])
         self.assertLess(deflection, allowable_deflection)
+
+
+class DesignFileTest(unittest.TestCase):
+    def test_catalog_design_roundtrips_all_requested_state(self):
+        loads = [
+            {"id": 4, "type": "point", "magnitude": 3.5, "position": 7.25},
+            {"id": 9, "type": "uniform", "magnitude": 0.2, "start": 2.0, "end": 11.0},
+        ]
+        document = create_design_document(
+            "cantilever", 16.5, "steel", 5, None, 240, loads
+        )
+        loaded = parse_design_document(json.loads(json.dumps(document)))
+        self.assertEqual(loaded["support"], "cantilever")
+        self.assertEqual(loaded["span"], 16.5)
+        self.assertEqual(loaded["material_key"], "steel")
+        self.assertEqual(loaded["section_index"], 5)
+        self.assertEqual(loaded["deflection_limit"], 240)
+        self.assertEqual(
+            loaded["loads"],
+            [
+                {"id": 1, "type": "point", "magnitude": 3.5, "position": 7.25},
+                {"id": 2, "type": "uniform", "magnitude": 0.2, "start": 2.0, "end": 11.0},
+            ],
+        )
+
+    def test_custom_section_design_roundtrips_custom_properties(self):
+        custom_section = {
+            "name": "Custom timber",
+            "I": 120.5,
+            "S": 24.1,
+            "E": 1700.0,
+            "Fb": 1.2,
+            "weight": None,
+        }
+        document = create_design_document(
+            "simple", 12.0, "wood", -1, custom_section, 360, []
+        )
+        loaded = parse_design_document(json.loads(json.dumps(document)))
+        self.assertEqual(loaded["section_index"], -1)
+        self.assertEqual(loaded["custom_section"], custom_section)
+
+    def test_invalid_design_document_is_rejected(self):
+        document = create_design_document(
+            "simple", 20.0, "steel", 2, None, 360, []
+        )
+        document["span"] = 41.0
+        with self.assertRaisesRegex(ValueError, "Span"):
+            parse_design_document(document)
 
 
 if __name__ == "__main__":
